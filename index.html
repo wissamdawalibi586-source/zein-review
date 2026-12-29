@@ -1160,6 +1160,9 @@ html.is-en .hero__role{align-self:flex-start}
 .nav__phone svg{width:22px;height:22px}
 .nav__links ~ .nav__phone{margin-inline-start:8px}
 @media (max-width:960px){.nav__phone{display:none}}
+/* narrow computer windows: the links stay on one line */
+.nav__links a,.nav__cta{white-space:nowrap}
+@media (min-width:961px) and (max-width:1060px){.nav{gap:14px}.nav__links{gap:0}.nav__links a{padding:10px 11px}}
 html.is-embed .nav__phone{display:none}
 .dev{border:0;padding:0;margin:0;width:100vw;height:100vh;max-width:none;max-height:none;background:rgba(2,10,36,.86);color:#fff}
 .dev::backdrop{background:transparent}
@@ -1907,16 +1910,16 @@ window.ZJ_STATS = (() => {
    She copies the message into her dashboard and decides there whether it goes on the site. */
 (() => {
   "use strict";
-  const S = window.SITE || {}, C = S.contact || {};
+  let S = window.SITE || {}, C = S.contact || {};
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const EN = !!(window.ZJ_I18N && window.ZJ_I18N.EN);
-  const waUrl = C.whatsapp ? `https://wa.me/${String(C.whatsapp).replace(/\D/g, "")}` : null;
+  let waUrl; const setWa = () => { waUrl = C.whatsapp ? `https://wa.me/${String(C.whatsapp).replace(/\D/g, "")}` : null; }; setWa();
 
-  $("[data-trainings]").innerHTML = `<option value="">${EN ? "Choose a training" : "اختر التدريب"}</option>` +
+  const fill = () => { $("[data-trainings]").innerHTML = `<option value="">${EN ? "Choose a training" : "اختر التدريب"}</option>` +
     (S.trainings || []).filter((t) => !t.hidden).map((t) => `<option data-id="${esc(t.id)}">${esc(t.ar)}</option>`).join("") +
-    `<option>${EN ? "Consulting session" : "جلسة استشارية"}</option><option>${EN ? "Corporate training" : "تدريب لمؤسسة"}</option>`;
+    `<option>${EN ? "Consulting session" : "جلسة استشارية"}</option><option>${EN ? "Corporate training" : "تدريب لمؤسسة"}</option>`; }; fill();
 
   if (document.documentElement.classList.contains("only-review")) { const l = $(".reg__brand"); l.removeAttribute("href"); l.removeAttribute("aria-label"); $(".reg__home").remove(); }
 
@@ -1952,6 +1955,28 @@ window.ZJ_STATS = (() => {
       location.href = `mailto:${C.email}?subject=${encodeURIComponent("رأي متدرب")}&body=${encodeURIComponent(text)}`;
     }
   });
+
+  /* what the dashboard published last. The address is encoded so that it isn't readable in the page; this is tidiness, not protection */
+  const FROM = atob("aHR0cHM6Ly96ZWluam91a2hhZGFyLmdpdGh1Yi5pby9hc3NldHMvanMvZGF0YS5qcw=="), pickOf = (s) => ({ contact: { whatsapp: s.contact.whatsapp, email: s.contact.email }, trainings: s.trainings.filter((t) => !t.hidden).map((t) => ({ id: t.id, ar: EN ? ((window.SITE_EN.trainings[t.id] || {}).ar || t.en || t.ar) : t.ar })) });
+  let last = 0;
+  function show(next) {
+    const sel = $("[data-trainings]"), was = sel.selectedOptions[0], id = was && was.dataset.id, text = was && was.value;
+    C = next.contact; setWa();
+    if (sel.classList.contains("is-open")) return setTimeout(show, 400, next);      // never change the list under the visitor's finger
+    if (JSON.stringify(next.trainings) === JSON.stringify(pickOf(S).trainings)) return;
+    if (id && !next.trainings.some((t) => t.id === id)) return;                      // they already chose a training that was just removed
+    S = next; fill();
+    const same = [...sel.options].find((o) => (id ? o.dataset.id === id : o.value === text)); if (same) same.selected = true;
+  }
+  async function refresh() {
+    if (Date.now() - last < 15000) return; last = Date.now();
+    try {
+      const r = await fetch(FROM + "?v=" + Date.now(), { cache: "no-store" }); if (!r.ok) return;
+      const box = {}; new Function("window", await r.text())(box);
+      if (box.SITE && box.SITE.trainings.length) show(pickOf(box.SITE));
+    } catch { /* offline or being published: the copy in the page is used */ }
+  }
+  refresh(); document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 })();
 </script>
 </body>
